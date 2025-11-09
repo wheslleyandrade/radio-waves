@@ -14,7 +14,7 @@
             <div class="flex flex-col justify-center gap-2 md:gap-3 text-center lg:text-left animate-fade-in-up animate-delay-100 flex-1 w-full">
                 
                 <div class="flex items-center justify-center lg:justify-start gap-3 mb-1">
-                    <div class="live-indicator">
+                    <div class="live-indicator hidden" data-element="live-indicator">
                         <div class="live-dot"></div>
                         <span class="text-white">Ao Vivo</span>
                     </div>

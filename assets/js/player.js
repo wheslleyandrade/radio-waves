@@ -53,6 +53,7 @@ class RadioPlayer {
         this.elements.songTitle = document.querySelector('[data-element="song-title"]');
         this.elements.metadata = document.querySelector('[data-element="metadata"]');
         this.elements.nextTrack = document.querySelector('[data-element="next-track"]');
+        this.elements.liveIndicator = document.querySelector('[data-element="live-indicator"]');
         
         this.elements.yearInfo = document.querySelector('[data-info="year"]');
         this.elements.durationInfo = document.querySelector('[data-info="duration"]');
@@ -98,11 +99,11 @@ class RadioPlayer {
     }
     
     /**
-     * Toggle play/pause
+     * Toggle play/stop
      */
     togglePlay() {
         if (this.state.isPlaying) {
-            this.pause();
+            this.stop();
         } else {
             this.play();
         }
@@ -141,9 +142,12 @@ class RadioPlayer {
      * Para reprodução e limpa
      */
     stop() {
-        this.pause();
+        this.audio.pause();
         this.audio.src = '';
         this.audio.load();
+        this.setState({ isPlaying: false, isLoading: false, retryCount: 0, isError: false });
+        this.updatePlayButton('stopped');
+        this.updateLiveIndicator(false);
     }
     
     /**
@@ -198,16 +202,19 @@ class RadioPlayer {
         console.log('Audio playing');
         this.setState({ isPlaying: true, isLoading: false, isError: false, retryCount: 0 });
         this.updatePlayButton('playing');
+        this.updateLiveIndicator(true);
     }
     
     onPause() {
         console.log('Audio paused');
         this.setState({ isPlaying: false, isLoading: false });
-        this.updatePlayButton('paused');
+        this.updatePlayButton('stopped');
+        this.updateLiveIndicator(false);
     }
     
     onError(e) {
         console.error('Audio error:', e);
+        this.updateLiveIndicator(false);
         this.handlePlayError(e);
     }
     
@@ -227,7 +234,7 @@ class RadioPlayer {
     }
     
     /**
-     * Atualiza botão de play
+     * Atualiza botão de play/stop
      */
     updatePlayButton(state) {
         if (!this.elements.playButton) return;
@@ -236,13 +243,19 @@ class RadioPlayer {
         if (!svg) return;
         
         const icons = {
-            playing: '<path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75-.75H9a.75.75 0 01.75.75v13.5a.75.75 0 01-.75.75H7.5a.75.75 0 01-.75-.75V5.25zm7.5 0A.75.75 0 0115 4.5h1.5a.75.75 0 01.75.75v13.5a.75.75 0 01-.75.75H15a.75.75 0 01-.75-.75V5.25z" clip-rule="evenodd" />',
-            paused: '<path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />',
+            playing: '<path fill-rule="evenodd" d="M4.5 7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75v9a.75.75 0 01-.75.75h-3a.75.75 0 01-.75-.75v-9zm9 0a.75.75 0 01.75-.75h3a.75.75 0 01.75.75v9a.75.75 0 01-.75.75h-3a.75.75 0 01-.75-.75v-9z" clip-rule="evenodd" />',
+            stopped: '<path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />',
             loading: '<path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />',
             error: '<path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />'
         };
         
-        svg.innerHTML = icons[state] || icons.paused;
+        svg.innerHTML = icons[state] || icons.stopped;
+        
+        if (state === 'playing') {
+            this.elements.playButton.setAttribute('aria-label', 'Parar');
+        } else {
+            this.elements.playButton.setAttribute('aria-label', 'Reproduzir');
+        }
         
         if (state === 'loading') {
             this.elements.playButton.classList.add('animate-pulse');
@@ -277,7 +290,7 @@ class RadioPlayer {
      */
     async updateMetadata() {
         try {
-            const response = await fetch('player-api.php?endpoint=now-playing');
+            const response = await fetch(`player-api.php?endpoint=now-playing&ts=${Date.now()}`);
             const data = await response.json();
             
             if (data.success && data.data) {
@@ -298,10 +311,14 @@ class RadioPlayer {
      * Atualiza UI com dados da track
      */
     updateUI(track) {
-        if (this.elements.albumCover && track.cover_url) {
-            this.elements.albumCover.style.backgroundImage = `url(${track.cover_url})`;
-            this.elements.albumCover.style.backgroundSize = 'cover';
-            this.elements.albumCover.style.backgroundPosition = 'center';
+        if (this.elements.albumCover) {
+            if (track.cover_url) {
+                this.elements.albumCover.style.backgroundImage = `url(${track.cover_url})`;
+                this.elements.albumCover.style.backgroundSize = 'cover';
+                this.elements.albumCover.style.backgroundPosition = 'center';
+            } else {
+                this.elements.albumCover.style.backgroundImage = '';
+            }
         }
         
         if (this.elements.artistName) {
@@ -312,16 +329,46 @@ class RadioPlayer {
             this.elements.songTitle.textContent = track.title || this.config.radio_slogan;
         }
         
-        if (this.elements.yearInfo && track.year) {
-            this.elements.yearInfo.textContent = track.year;
+        if (this.elements.yearInfo) {
+            if (track.year) {
+                this.elements.yearInfo.textContent = track.year;
+                if (this.elements.yearInfo.parentElement) {
+                    this.elements.yearInfo.parentElement.classList.remove('hidden');
+                }
+            } else {
+                this.elements.yearInfo.textContent = '';
+                if (this.elements.yearInfo.parentElement) {
+                    this.elements.yearInfo.parentElement.classList.add('hidden');
+                }
+            }
         }
         
-        if (this.elements.durationInfo && track.duration_formatted) {
-            this.elements.durationInfo.textContent = track.duration_formatted;
+        if (this.elements.durationInfo) {
+            if (track.duration_formatted) {
+                this.elements.durationInfo.textContent = track.duration_formatted;
+                if (this.elements.durationInfo.parentElement) {
+                    this.elements.durationInfo.parentElement.classList.remove('hidden');
+                }
+            } else {
+                this.elements.durationInfo.textContent = '';
+                if (this.elements.durationInfo.parentElement) {
+                    this.elements.durationInfo.parentElement.classList.add('hidden');
+                }
+            }
         }
         
-        if (this.elements.genreInfo && track.genre) {
-            this.elements.genreInfo.textContent = track.genre;
+        if (this.elements.genreInfo) {
+            if (track.genre) {
+                this.elements.genreInfo.textContent = track.genre;
+                if (this.elements.genreInfo.parentElement) {
+                    this.elements.genreInfo.parentElement.classList.remove('hidden');
+                }
+            } else {
+                this.elements.genreInfo.textContent = '';
+                if (this.elements.genreInfo.parentElement) {
+                    this.elements.genreInfo.parentElement.classList.add('hidden');
+                }
+            }
         }
         
         if (track.artist && track.title) {
@@ -345,14 +392,20 @@ class RadioPlayer {
                     
                     if (color) {
                         const root = document.documentElement;
-                        root.style.setProperty('--hero-primary', color.join(', '));
+                        root.style.setProperty('--hero-primary', `${color[0]} ${color[1]} ${color[2]}`);
                         
                         const complementary = this.getComplementaryColor(color);
-                        root.style.setProperty('--hero-secondary', complementary.join(', '));
+                        root.style.setProperty('--hero-secondary', `${complementary[0]} ${complementary[1]} ${complementary[2]}`);
+                        
+                        console.log('Color updated:', color, complementary);
                     }
                 } catch (error) {
                     console.error('Color extraction error:', error);
                 }
+            };
+            
+            img.onerror = () => {
+                console.error('Failed to load image for color extraction');
             };
             
             img.src = imageUrl;
@@ -463,6 +516,19 @@ class RadioPlayer {
      */
     sleep(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
+    }
+    
+    /**
+     * Atualiza indicador "Ao Vivo"
+     */
+    updateLiveIndicator(isLive) {
+        if (!this.elements.liveIndicator) return;
+        
+        if (isLive) {
+            this.elements.liveIndicator.classList.remove('hidden');
+        } else {
+            this.elements.liveIndicator.classList.add('hidden');
+        }
     }
     
     /**
