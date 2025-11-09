@@ -1,0 +1,36 @@
+# Environment
+.env
+
+# Database
+database/*.db
+database/*.db-journal
+
+# Cache
+cache/*
+!cache/.gitkeep
+
+# Logs
+*.log
+error_log
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+*.tmp
+*.bak
+*.old
+
+# Node modules (if using any build tools)
+node_modules/
+
+# Composer (if using)
+vendor/
